@@ -128,7 +128,12 @@ namespace Rampage.Management.Mvc
                     {
                         CurrentOperationLog.CookieData = string.Empty;
                     }
-                    if (StringTool.EqualsIgnoreCase(request.Method, "POST") && request.Form != null && request.Form.Count > 0)
+                    // HasFormContentType 先行判定：无 Content-Type 的 POST（如无请求体的 $.ajax 调用）
+                    // 直接读 request.Form 会抛 "This request does not have a Content-Type header"，
+                    // 使后续的 PostData/DataIn 赋值全部跳过、落库时撞 data_in 非空约束。
+                    // / Check HasFormContentType first: reading request.Form on a Content-Type-less POST
+                    // throws, skipping the PostData/DataIn assignments below and violating NOT NULL on insert.
+                    if (StringTool.EqualsIgnoreCase(request.Method, "POST") && request.HasFormContentType && request.Form != null && request.Form.Count > 0)
                     {
                         Dictionary<string, string?> formData = new Dictionary<string, string?>();
                         foreach (var formItem in request.Form)
@@ -237,6 +242,15 @@ namespace Rampage.Management.Mvc
                     {
                         CurrentOperationLog.DataOut = string.Empty;
                     }
+                    // 采集链路任何一步异常都会让对应字段保持 null，而表结构全部 TEXT NOT NULL：
+                    // 落库前统一兜底为空串，操作日志永远不因缺字段而写库失败。
+                    // / Any capture step that threw leaves its field null while every column is TEXT NOT NULL:
+                    // coalesce to empty strings so the log row can always be persisted.
+                    CurrentOperationLog.DataIn ??= string.Empty;
+                    CurrentOperationLog.DataOut ??= string.Empty;
+                    CurrentOperationLog.PostData ??= string.Empty;
+                    CurrentOperationLog.CookieData ??= string.Empty;
+                    CurrentOperationLog.Headers ??= string.Empty;
                     CurrentOperationLog.CreateTime = DateTime.UtcNow;
                     CurrentOperationLog.UpdateTime = DateTime.UtcNow;
 
