@@ -426,12 +426,22 @@ namespace Rampage.Data
         /// When UPDATE SET and WHERE reference the same column (e.g. CAS: SET power=@power WHERE power=@power),
         /// rename the condition parameter to a unique name and rewrite the SQL to avoid duplicate dictionary keys.
         /// </summary>
+        /// <remarks>
+        /// 冲突判定忽略大小写：实体更新的 SET 参数按属性名命名（@Status），Lambda 条件参数按列名命名（@status），
+        /// 字典里是两个键，但 Npgsql、SqlClient、MySql 等 ADO.NET 驱动按不区分大小写解析参数名，会把二者当成同一个参数，
+        /// 后登记的条件值覆盖 SET 值，造成“受影响 1 行、目标列却写回旧值”。按区分大小写比较时这类冲突会漏判。
+        /// The collision check is case-insensitive: entity updates name SET parameters after properties (@Status) while
+        /// lambda conditions name theirs after columns (@status). The dictionary holds two distinct keys, yet ADO.NET drivers
+        /// (Npgsql, SqlClient, MySql, ...) resolve parameter names case-insensitively and treat them as one parameter, so the
+        /// later condition value overrides the SET value and the UPDATE reports 1 row while writing the old value back.
+        /// A case-sensitive comparison misses this class of collision.
+        /// </remarks>
         private string? AddConditionParameterAvoidCollision(SqlInfo sqlInfo, string? conditionSql, string key, object? value)
         {
             IDictionary<string, object?>? existing = sqlInfo.GetParameters();
             string uniqueKey = key;
             int suffix = 0;
-            while (existing != null && existing.ContainsKey(uniqueKey))
+            while (existing != null && ContainsKeyIgnoreCase(existing.Keys, uniqueKey))
             {
                 suffix++;
                 uniqueKey = $"{key}_c{suffix}";
@@ -444,6 +454,27 @@ namespace Rampage.Data
 
             sqlInfo.AddParameter(uniqueKey, value);
             return conditionSql;
+        }
+
+        /// <summary>
+        /// 参数名集合里是否已有忽略大小写后同名的键（与 ADO.NET 驱动的参数解析规则一致）
+        /// Whether the parameter-name collection already contains a key equal to <paramref name="key"/> ignoring case
+        /// (matching how ADO.NET drivers resolve parameter names)
+        /// </summary>
+        /// <param name="keys">已登记的参数名 / Registered parameter names</param>
+        /// <param name="key">待登记的参数名 / The parameter name about to be registered</param>
+        /// <returns>存在忽略大小写后同名的键时为 true / True when a case-insensitively equal key exists</returns>
+        private static bool ContainsKeyIgnoreCase(IEnumerable<string> keys, string key)
+        {
+            foreach (string existingKey in keys)
+            {
+                if (string.Equals(existingKey, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
