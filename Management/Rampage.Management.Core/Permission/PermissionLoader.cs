@@ -202,6 +202,17 @@ namespace Rampage.Management.Permission
                         {
                             return false;
                         }
+                        // 显式声明了 PermissionAction 的方法一律纳入权限系统：API 控制器里返回文件流的接口（IActionResult，如 CSV 导出）
+                        // 不走 R 返回类型约定，若只按返回类型识别，标注就形同虚设——该动作会被当作"未注册"，非超管一律拒绝，
+                        // 而开发者声明的资源权限永远不会生效。Ignore=true 的在下方注册循环中跳过。
+                        // An explicit PermissionAction always joins the permission system: file-streaming actions in API controllers
+                        // (IActionResult, e.g. CSV exports) do not follow the R return-type convention. Selecting by return type alone
+                        // would leave the marker dead — the action counts as "unregistered" (denied for non-masters) and the declared
+                        // resource permission never applies. Ignore=true is skipped in the registration loop below.
+                        if (m.IsDefined(typeof(PermissionAction), true))
+                        {
+                            return true;
+                        }
                         // 异步 Action 返回 Task<IActionResult> / Task<R>，必须解包后再判定，否则全部漏出权限系统（fail-open）/ Async actions return Task<IActionResult> / Task<R>; they must be unwrapped before the check or they would all slip out of the permission system (fail-open)
                         Type methodReturnType = UnwrapTaskType(m.ReturnType);
                         if (isActionController && actionResultType.IsAssignableFrom(methodReturnType))
