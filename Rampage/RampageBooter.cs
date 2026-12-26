@@ -311,6 +311,8 @@ namespace Rampage
             if (!string.IsNullOrEmpty(options.EnvironmentName))
             {
                 environmentName = options.EnvironmentName;
+                // The logger and global configuration read this property independently of LoadServices.
+                Application.EnvironmentName = environmentName;
             }
             else
             {
