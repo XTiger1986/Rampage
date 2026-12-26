@@ -41,6 +41,14 @@ namespace Rampage.AppLog
         public static void Configure(string logConfigPath)
         {
             Config = XmlConfigurator.ConfigureAndWatch(new FileInfo(logConfigPath));
+            // Keep the watcher alive so a corrected file can recover without a restart.
+            // Never echo configuration values or exception text in our startup summary.
+            if (!File.Exists(logConfigPath) ||
+                Config.OfType<log4net.Util.LogLog>().Any(entry =>
+                    entry.Prefix.Contains("ERROR", StringComparison.OrdinalIgnoreCase)))
+            {
+                Console.Error.WriteLine($"[Rampage] log4net initialization failed or reported errors in {Path.GetFileName(logConfigPath)}. Check the configured appenders and output permissions.");
+            }
         }
 
 
