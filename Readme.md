@@ -57,6 +57,20 @@ cd Rampage
 dotnet build
 ```
 
+### Logging and startup checks
+
+The core project references `log4net 3.6.0`. Restore, rebuild and repackage each consuming host. The framework still targets `net8.0` and uses `RampageLogger`.
+
+An explicit `RampageOptions.EnvironmentName` is assigned to the application before service discovery, logging and global configuration. The original arguments remain available. Otherwise the default implementation uses the first argument, then `DOTNET_ENVIRONMENT`, then `Development`. Logging reads `config/log4net.{environment}.config` under the application base directory and falls back to `config/log4net.config` if missing. Missing files and configuration errors produce a startup summary on standard error identifying the file. The watcher can still reload a corrected configuration.
+
+Run these checks from the repository root. The tests use temporary files to cover UTF-8 output, custom `%SystemLog` fields, Web error IDs, filtering, file locks, concurrency, rolling and reloading. They require no application database.
+
+```sh
+dotnet build Rampage.sln -c Release -p:NuGetAuditMode=all
+dotnet test Rampage.Tests/Rampage.Tests.csproj -c Release --no-build
+dotnet list Rampage.sln package --vulnerable --include-transitive
+```
+
 ### Bootstrapping a Web Application
 
 Define an application class inheriting `RampageWebApplication` and start with a single line:

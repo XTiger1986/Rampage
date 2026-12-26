@@ -57,6 +57,20 @@ cd Rampage
 dotnet build
 ```
 
+### 日志与启动验证
+
+核心项目直接引用 `log4net 3.6.0`。引用 Rampage 的宿主需要重新还原、构建和打包。框架继续使用 `net8.0` 和 `RampageLogger`。
+
+显式指定的 `RampageOptions.EnvironmentName` 在加载服务、日志和全局配置之前写入应用实例，原始参数保持不变。未指定时，默认实现依次读取首个启动参数、`DOTNET_ENVIRONMENT`，最后使用 `Development`。日志从应用基目录读取 `config/log4net.{环境名}.config`，缺失时尝试 `config/log4net.config`。初始化时若文件缺失或 log4net 报错，框架会向标准错误输出包含文件名的摘要，保留配置热加载。
+
+在仓库根目录执行以下检查。测试使用临时文件，覆盖 UTF-8、自定义 `%SystemLog` 字段、Web 错误编号、级别过滤、文件锁、并发、滚动及配置重载，无需业务数据库。
+
+```sh
+dotnet build Rampage.sln -c Release -p:NuGetAuditMode=all
+dotnet test Rampage.Tests/Rampage.Tests.csproj -c Release --no-build
+dotnet list Rampage.sln package --vulnerable --include-transitive
+```
+
 ### 启动一个 Web 应用
 
 定义应用类并继承 `RampageWebApplication`，一行代码启动：
