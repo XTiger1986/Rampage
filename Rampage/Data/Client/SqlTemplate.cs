@@ -1061,7 +1061,7 @@ namespace Rampage.Data
                     {
                         string autoIncrementColumn = sqlInfo.AutoIncrementInfo!.ColumnName!;
                         string safeAutoIncrementColumn = FormatColumn(autoIncrementColumn);
-                        sqlInfo.Sql += $"\nSELECT setval(pg_get_serial_sequence('{mapping.TableName}', '{autoIncrementColumn}'),COALESCE(MAX({safeAutoIncrementColumn}), 1), false) FROM {safeTableName};";
+                        sqlInfo.Sql += $";\nSELECT setval(pg_get_serial_sequence('{mapping.TableName}', '{autoIncrementColumn}'), COALESCE(MAX({safeAutoIncrementColumn}), 1), MAX({safeAutoIncrementColumn}) IS NOT NULL) FROM {safeTableName};";
                     }
                     break;
                 case DatabaseType.Oracle:
@@ -1095,11 +1095,13 @@ namespace Rampage.Data
         /// cross-row collisions; auto-increment values are not backfilled
         /// </summary>
         /// <remarks>
-        /// PostgreSQL 无论是否强制插入自增主键，只要存在自增列就在末尾追加 SELECT setval 校正序列；
+        /// PostgreSQL 仅在强制插入自增主键（insertId=true）时于末尾追加 SELECT setval 校正序列（is_called 按 MAX 是否非空决定，避免下次 nextval 撞上当前最大值）；
+        /// insertId=false 时交由 PostgreSQL 默认序列自然推进；
         /// Sqlite 强制插自增列时值置 NULL；其余方言行为与单条插入一致但均不追加取回自增值的语句。
-        /// On PostgreSQL, a SELECT setval sequence fix-up is appended whenever an auto-increment column exists
-        /// (regardless of insertId); on Sqlite the auto-increment column value is forced to NULL; other dialects
-        /// behave like the single-row insert but never append identity-retrieval statements.
+        /// On PostgreSQL, a SELECT setval sequence fix-up is appended only when insertId=true (with is_called set
+        /// to MAX(pk) IS NOT NULL so the next nextval never collides with the current max); when insertId=false
+        /// PostgreSQL advances the sequence natively. On Sqlite the auto-increment column value is forced to NULL;
+        /// other dialects behave like the single-row insert but never append identity-retrieval statements.
         /// </remarks>
         /// <typeparam name="M">模型类型 / The model type</typeparam>
         /// <param name="list">要插入的模型列表 / The list of model instances to insert</param>
@@ -1177,11 +1179,11 @@ namespace Rampage.Data
                 rowIndex++;
             }
 
-            if (hasAutoIncrement && DatabaseType == DatabaseType.PostgreSQL)
+            if (hasAutoIncrement && insertId && DatabaseType == DatabaseType.PostgreSQL)
             {
                 string autoIncrementColumn = sqlInfo.AutoIncrementInfo!.ColumnName!;
                 string safeAutoIncrementColumn = FormatColumn(autoIncrementColumn);
-                sqlBuilder.Append($"\nSELECT setval(pg_get_serial_sequence('{mapping.TableName}', '{autoIncrementColumn}'),COALESCE(MAX({safeAutoIncrementColumn}), 1), false) FROM {safeTableName};");
+                sqlBuilder.Append($"\nSELECT setval(pg_get_serial_sequence('{mapping.TableName}', '{autoIncrementColumn}'), COALESCE(MAX({safeAutoIncrementColumn}), 1), MAX({safeAutoIncrementColumn}) IS NOT NULL) FROM {safeTableName};");
             }
 
             sqlInfo.Sql = sqlBuilder.ToString();
